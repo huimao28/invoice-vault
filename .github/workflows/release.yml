@@ -1,0 +1,126 @@
+name: Build and Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v1.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Ensure Android SDK 34 and Build Tools 35.0.0
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;35.0.0"
+          if ! command -v rg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ripgrep
+          fi
+
+      - name: Prepare release signing config
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing one or more required RELEASE_* signing secrets."
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          SIGNING_PROPS="$RUNNER_TEMP/signing.properties"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+          python3 - "$KEYSTORE_PATH" "$SIGNING_PROPS" <<'PY'
+          import os, sys
+
+          def escape_prop(val: str) -> str:
+              return val.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+
+          ks_path, out_path = sys.argv[1], sys.argv[2]
+          lines = [
+              f"storeFile={escape_prop(ks_path)}",
+              f"storePassword={escape_prop(os.environ['STORE_PASS'])}",
+              f"keyAlias={escape_prop(os.environ['KEY_ALIAS'])}",
+              f"keyPassword={escape_prop(os.environ['KEY_PASS'])}",
+          ]
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          os.chmod(ks_path, 0o600)
+          os.chmod(out_path, 0o600)
+          PY
+          echo "INVOICE_VAULT_SIGNING_PROPERTIES=$SIGNING_PROPS" >> "$GITHUB_ENV"
+
+      - name: Run unit tests and build signed release APK & AAB
+        run: |
+          chmod +x ./gradlew ./verify-apk.sh
+          ./gradlew testDebugUnitTest assembleRelease bundleRelease \
+            -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2" \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
+            --max-workers=2
+
+      - name: Verify signed release APK
+        run: |
+          ./verify-apk.sh app/build/outputs/apk/release/app-release.apk
+
+      - name: Package release artifacts and checksums
+        run: |
+          mkdir -p release-dist
+          cp app/build/outputs/apk/release/app-release.apk "release-dist/InvoiceVault-${RELEASE_TAG}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "release-dist/InvoiceVault-${RELEASE_TAG}.aab"
+          (
+            cd release-dist
+            sha256sum "InvoiceVault-${RELEASE_TAG}.apk" "InvoiceVault-${RELEASE_TAG}.aab" > "SHA256SUMS-${RELEASE_TAG}.txt"
+            cat "SHA256SUMS-${RELEASE_TAG}.txt"
+          )
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="release-dist/InvoiceVault-${RELEASE_TAG}.apk"
+          AAB="release-dist/InvoiceVault-${RELEASE_TAG}.aab"
+          SUMS="release-dist/SHA256SUMS-${RELEASE_TAG}.txt"
+
+          EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\") | .id" | head -n1 || true)
+          if [ -n "$EXISTING_ID" ]; then
+            echo "Found existing release id=${EXISTING_ID} for ${RELEASE_TAG}, uploading assets and publishing..."
+            gh release upload "${RELEASE_TAG}" "$APK" "$AAB" "$SUMS" --clobber
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${EXISTING_ID}" -F draft=false >/dev/null
+          else
+            echo "Creating new release for ${RELEASE_TAG}..."
+            gh release create "${RELEASE_TAG}" "$APK" "$AAB" "$SUMS" \
+              --title "发票匣 ${RELEASE_TAG}" \
+              --generate-notes
+          fi
+
+      - name: Clean up temporary signing materials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/signing.properties"
