@@ -2,6 +2,10 @@ package com.huimaotech.invoicevault
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,12 +21,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun SettingsHome(email: String, vm: VaultVm, onOpen: (SettingsRoute) -> Unit) {
+fun SettingsHome(email: String, ruleCount: Int, vm: VaultVm, onOpen: (SettingsRoute) -> Unit) {
     val context = LocalContext.current
     SettingsWidthContainer {
         Column(
@@ -37,6 +42,8 @@ fun SettingsHome(email: String, vm: VaultVm, onOpen: (SettingsRoute) -> Unit) {
                 SettingsRow(Icons.Rounded.CloudSync, "WebDAV", SettingsSummary.webDav(vm.webDavConfig.serverUrl, vm.webDavLastStatus), SettingsSemanticColor.WEBDAV_BLUE) { onOpen(SettingsRoute.WEBDAV) }
                 HorizontalDivider(Modifier.padding(start = 88.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SettingsRow(Icons.Rounded.Email, "导出与邮件", SettingsSummary.email(email), SettingsSemanticColor.EXPORT_TEAL) { onOpen(SettingsRoute.EXPORT_EMAIL) }
+                HorizontalDivider(Modifier.padding(start = 88.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SettingsRow(Icons.Rounded.Category, "商家分类规则", SettingsSummary.categoryRules(ruleCount), SettingsSemanticColor.RULES_INDIGO) { onOpen(SettingsRoute.CATEGORY_RULES) }
             }
             SettingsSection("应用") {
                 SettingsRow(Icons.Rounded.Security, "隐私与数据", "本地优先、权限与联网说明", SettingsSemanticColor.PRIVACY_PURPLE) { onOpen(SettingsRoute.PRIVACY) }
@@ -85,6 +92,7 @@ private fun semanticIconColors(semantic: SettingsSemanticColor): SemanticIconCol
     return when (semantic) {
         SettingsSemanticColor.WEBDAV_BLUE, SettingsSemanticColor.GITHUB_BLUE -> if (dark) SemanticIconColors(Color(0xFF163B65), Color(0xFFA8C7FA)) else SemanticIconColors(Color(0xFFD7E6FF), Color(0xFF185ABC))
         SettingsSemanticColor.EXPORT_TEAL, SettingsSemanticColor.WEBSITE_TEAL -> if (dark) SemanticIconColors(Color(0xFF123F3B), Color(0xFF80D5CC)) else SemanticIconColors(Color(0xFFC9F2EB), Color(0xFF006B60))
+        SettingsSemanticColor.RULES_INDIGO -> if (dark) SemanticIconColors(Color(0xFF2B3568), Color(0xFFBFC8FF)) else SemanticIconColors(Color(0xFFDFE3FF), Color(0xFF3949AB))
         SettingsSemanticColor.PRIVACY_PURPLE -> if (dark) SemanticIconColors(Color(0xFF432A64), Color(0xFFD7BAFF)) else SemanticIconColors(Color(0xFFEBDDFF), Color(0xFF7041A3))
         SettingsSemanticColor.ABOUT_ORANGE, SettingsSemanticColor.SPONSOR_ORANGE -> if (dark) SemanticIconColors(Color(0xFF593315), Color(0xFFFFC48A)) else SemanticIconColors(Color(0xFFFFE0C2), Color(0xFF9A4E00))
     }
@@ -216,6 +224,141 @@ private fun PrivacyBlock(icon: ImageVector, title: String, body: String) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) { Icon(icon, null, Modifier.padding(12.dp).size(28.dp)) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(title, style = MaterialTheme.typography.titleLarge); Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CategoryRulesScreen(
+    rules: List<MerchantCategoryRule>,
+    onUpdate: (MerchantCategoryRule, Category) -> Unit,
+    onDelete: (MerchantCategoryRule) -> Unit,
+    onBack: () -> Unit
+) {
+    var editingRule by remember { mutableStateOf<MerchantCategoryRule?>(null) }
+    var deletingRule by remember { mutableStateOf<MerchantCategoryRule?>(null) }
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("商家分类规则") }, navigationIcon = { BackButton(onBack) }) },
+        contentWindowInsets = WindowInsets.safeDrawing
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+            if (rules.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Icon(Icons.Rounded.Category, null, Modifier.padding(18.dp).size(36.dp))
+                    }
+                    Text("还没有商家分类规则", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "在发票详情中手动选择分类并勾选“以后将此销售方自动归为所选分类”，就会在这里显示，方便随时调整或删除。",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight(),
+                    contentPadding = PaddingValues(20.dp, 18.dp, 20.dp, 36.dp)
+                ) {
+                    item(key = "hint") {
+                        Text(
+                            "共 ${rules.size} 条规则，点击可更换默认分类，新导入或重新自动分类的同销方发票会优先套用这些规则。",
+                            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    itemsIndexed(rules, key = { _, r -> r.normalizedSeller }) { index, rule ->
+                        val cat = Category.fromId(rule.categoryId)
+                        val colors = CategoryColors(cat)
+                        val shape = when {
+                            rules.size == 1 -> RoundedCornerShape(30.dp)
+                            index == 0 -> RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+                            index == rules.lastIndex -> RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
+                        Surface(Modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Column {
+                                if (index > 0) HorizontalDivider(Modifier.padding(start = 74.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable { editingRule = rule }.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Surface(shape = RoundedCornerShape(18.dp), color = colors.container) {
+                                        Icon(cat?.let(::categoryIcon) ?: Icons.Rounded.Category, cat?.title ?: "未分类", Modifier.padding(12.dp).size(24.dp), tint = colors.content)
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(rule.sellerDisplay.ifBlank { rule.normalizedSeller }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${cat?.title ?: "未知分类"} · 匹配键：${rule.normalizedSeller}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton({ deletingRule = rule }) {
+                                        Icon(Icons.Rounded.DeleteOutline, "删除规则", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingRule?.let { rule ->
+        ModalBottomSheet(onDismissRequest = { editingRule = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("更改商家默认分类", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(rule.sellerDisplay.ifBlank { rule.normalizedSeller }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(132.dp),
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(Category.entries.size) { i ->
+                        val c = Category.entries[i]
+                        val colors = CategoryColors(c)
+                        val selected = rule.categoryId == c.id
+                        Surface(
+                            onClick = { editingRule = null; onUpdate(rule, c) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.container,
+                            contentColor = colors.content,
+                            border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.accent else colors.accent.copy(alpha = .35f)),
+                            modifier = Modifier.heightIn(min = 64.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(shape = RoundedCornerShape(12.dp), color = colors.accent.copy(alpha = .16f)) {
+                                    Icon(categoryIcon(c), null, Modifier.padding(8.dp).size(22.dp), tint = colors.content)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(c.title, Modifier.weight(1f))
+                                if (selected) Icon(Icons.Rounded.Check, "当前分类", tint = colors.accent)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    deletingRule?.let { rule ->
+        AlertDialog(
+            onDismissRequest = { deletingRule = null },
+            icon = { Icon(Icons.Rounded.DeleteOutline, "删除规则") },
+            title = { Text("删除这条商家规则？") },
+            text = { Text("删除“${rule.sellerDisplay.ifBlank { rule.normalizedSeller }}”后，已保存的发票分类不会改变，但后续新导入的同销方发票将恢复自动识别分类。") },
+            confirmButton = {
+                Button(
+                    { deletingRule = null; onDelete(rule) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("删除") }
+            },
+            dismissButton = { TextButton({ deletingRule = null }) { Text("取消") } }
+        )
     }
 }
 

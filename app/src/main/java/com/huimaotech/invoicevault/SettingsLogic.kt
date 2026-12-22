@@ -2,14 +2,15 @@ package com.huimaotech.invoicevault
 
 import java.net.URI
 
-enum class SettingsRoute { HOME, WEBDAV, EXPORT_EMAIL, PRIVACY, ABOUT }
+enum class SettingsRoute { HOME, WEBDAV, EXPORT_EMAIL, CATEGORY_RULES, PRIVACY, ABOUT }
 
-enum class SettingsSemanticColor { WEBDAV_BLUE, EXPORT_TEAL, PRIVACY_PURPLE, ABOUT_ORANGE, GITHUB_BLUE, WEBSITE_TEAL, SPONSOR_ORANGE }
+enum class SettingsSemanticColor { WEBDAV_BLUE, EXPORT_TEAL, RULES_INDIGO, PRIVACY_PURPLE, ABOUT_ORANGE, GITHUB_BLUE, WEBSITE_TEAL, SPONSOR_ORANGE }
 
 object SettingsSemantics {
     fun colorFor(route: SettingsRoute): SettingsSemanticColor = when (route) {
         SettingsRoute.WEBDAV -> SettingsSemanticColor.WEBDAV_BLUE
         SettingsRoute.EXPORT_EMAIL -> SettingsSemanticColor.EXPORT_TEAL
+        SettingsRoute.CATEGORY_RULES -> SettingsSemanticColor.RULES_INDIGO
         SettingsRoute.PRIVACY -> SettingsSemanticColor.PRIVACY_PURPLE
         SettingsRoute.ABOUT -> SettingsSemanticColor.ABOUT_ORANGE
         SettingsRoute.HOME -> SettingsSemanticColor.ABOUT_ORANGE
@@ -47,4 +48,6 @@ object SettingsSummary {
     }
 
     fun email(address: String): String = address.trim().ifBlank { "未设置邮箱" }
+
+    fun categoryRules(count: Int): String = if (count <= 0) "暂无自定义规则" else "已记住 $count 条商家分类规则"
 }

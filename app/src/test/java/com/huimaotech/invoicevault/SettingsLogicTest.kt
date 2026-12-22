@@ -18,6 +18,11 @@ class SettingsLogicTest {
         assertEquals("未设置邮箱", SettingsSummary.email("  "))
         assertEquals("me@example.com", SettingsSummary.email(" me@example.com "))
     }
+
+    @Test fun categoryRulesSummaryReflectsCount() {
+        assertEquals("暂无自定义规则", SettingsSummary.categoryRules(0))
+        assertEquals("已记住 3 条商家分类规则", SettingsSummary.categoryRules(3))
+    }
 }
 
 
@@ -44,6 +49,7 @@ class ExternalLinksTest {
     @Test fun semanticRoutesAreStable() {
         assertEquals(SettingsSemanticColor.WEBDAV_BLUE, SettingsSemantics.colorFor(SettingsRoute.WEBDAV))
         assertEquals(SettingsSemanticColor.EXPORT_TEAL, SettingsSemantics.colorFor(SettingsRoute.EXPORT_EMAIL))
+        assertEquals(SettingsSemanticColor.RULES_INDIGO, SettingsSemantics.colorFor(SettingsRoute.CATEGORY_RULES))
         assertEquals(SettingsSemanticColor.PRIVACY_PURPLE, SettingsSemantics.colorFor(SettingsRoute.PRIVACY))
         assertEquals(SettingsSemanticColor.ABOUT_ORANGE, SettingsSemantics.colorFor(SettingsRoute.ABOUT))
     }

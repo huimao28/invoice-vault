@@ -4,10 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VaultRoutesTest {
-    @Test fun graphHasExactlyThreeRootsAndFiveSecondaryPatterns() {
+    @Test fun graphHasExactlyThreeRootsAndSixSecondaryPatterns() {
         assertEquals(listOf("overview", "invoices", "settings"), VaultRoutes.ROOTS)
         assertEquals("invoice/{id}", VaultRoutes.INVOICE)
-        assertEquals(setOf("settings/webdav", "settings/export", "settings/privacy", "settings/about"), setOf(VaultRoutes.WEBDAV, VaultRoutes.EXPORT, VaultRoutes.PRIVACY, VaultRoutes.ABOUT))
+        assertEquals(
+            setOf("settings/webdav", "settings/export", "settings/category-rules", "settings/privacy", "settings/about"),
+            setOf(VaultRoutes.WEBDAV, VaultRoutes.EXPORT, VaultRoutes.CATEGORY_RULES, VaultRoutes.PRIVACY, VaultRoutes.ABOUT)
+        )
     }
 
     @Test fun everyInvoiceRowMapsStableDatabaseIdIntoRoute() {
@@ -19,6 +22,7 @@ class VaultRoutesTest {
             SettingsRoute.HOME to "settings",
             SettingsRoute.WEBDAV to "settings/webdav",
             SettingsRoute.EXPORT_EMAIL to "settings/export",
+            SettingsRoute.CATEGORY_RULES to "settings/category-rules",
             SettingsRoute.PRIVACY to "settings/privacy",
             SettingsRoute.ABOUT to "settings/about",
         )

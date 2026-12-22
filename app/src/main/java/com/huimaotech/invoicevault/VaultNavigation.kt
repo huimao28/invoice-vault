@@ -8,6 +8,7 @@ object VaultRoutes {
     const val INVOICE = "invoice/{id}"
     const val WEBDAV = "settings/webdav"
     const val EXPORT = "settings/export"
+    const val CATEGORY_RULES = "settings/category-rules"
     const val PRIVACY = "settings/privacy"
     const val ABOUT = "settings/about"
     val ROOTS = listOf(OVERVIEW, INVOICES, SETTINGS)
@@ -17,6 +18,7 @@ object VaultRoutes {
         SettingsRoute.HOME -> SETTINGS
         SettingsRoute.WEBDAV -> WEBDAV
         SettingsRoute.EXPORT_EMAIL -> EXPORT
+        SettingsRoute.CATEGORY_RULES -> CATEGORY_RULES
         SettingsRoute.PRIVACY -> PRIVACY
         SettingsRoute.ABOUT -> ABOUT
     }

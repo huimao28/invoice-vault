@@ -10,8 +10,8 @@ import java.util.zip.*
 
 data class BackupManifest(
     val format: String = "invoice-vault-full-backup",
-    val schemaVersion: Int = 3,
-    val appVersion: String = "0.9.0",
+    val schemaVersion: Int = 4,
+    val appVersion: String = BuildConfig.VERSION_NAME,
     val createdAt: Long = 0,
     val database: String = "database/invoice-vault.db",
     val checksums: Map<String, String> = emptyMap()
@@ -69,7 +69,7 @@ class SecureBackup(private val context: Context, private val db: VaultDatabase) 
             val checksumFile = File(stage, "checksums.sha256")
             require(manifestFile.isFile && checksumFile.isFile) { "备份缺少 manifest/checksum" }
             val manifest = gson.fromJson(manifestFile.readText(), BackupManifest::class.java)
-            require(manifest.format == "invoice-vault-full-backup" && manifest.schemaVersion in 2..3) { "不支持的备份格式" }
+            require(manifest.format == "invoice-vault-full-backup" && manifest.schemaVersion in 2..4) { "不支持的备份格式" }
             require(manifest.database == "database/invoice-vault.db") { "数据库清单无效" }
             val textChecksums = parseChecksumFile(checksumFile)
             require(textChecksums == manifest.checksums) { "manifest 与 checksum 不一致" }
